@@ -26,9 +26,9 @@ For `needs_web_search` parts: WebSearch the manufacturer's PDF, then `fetch_data
 `no_part_number` parts → recommend adding an MPN field.
 
 ## 3. Automated checks — `run_checks`
-ERC; DRC with schematic parity and unconnected items; rules — IC supply/VCAP pins without a capacitor to GND, I2C/open-drain
+ERC; DRC with schematic parity and unconnected items; rules — IC supply/VCAP pins without a capacitor to GND, fewer bypass caps than supply pins on a rail, I2C/open-drain
 nets without pull-up, crystal load caps and MCU connection, missing footprints, symbol-vs-value mismatch (pinout risk),
-single-pin nets; PCB — decoupling cap > 6 mm from its supply pad, power tracks < 0.3 mm, crystal traces > 15 mm, missing outline.
+single-pin nets; PCB — each bypass cap matched to one supply pad and flagged if > 6 mm away, power tracks < 0.3 mm, crystal traces > 15 mm, missing outline.
 `env` items (library tables not configured on this machine) are environment noise, not design errors.
 
 ## 4. Datasheet cross-check (your own review — the valuable part)

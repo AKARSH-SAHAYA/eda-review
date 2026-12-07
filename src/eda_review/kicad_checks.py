@@ -33,7 +33,7 @@ def run_erc(pj, I, syms):
         for v in sh["violations"]:
             if v["type"] in ("lib_symbol_issues", "footprint_link_issues") and ("library" in v["description"].lower()):
                 lib_missing.append(v); continue
-            it = v.get("items", [{}]); p = it[0].get("pos", {})
+            it = v.get("items") or [{}]; p = it[0].get("pos", {})
             refs = re.findall(r"Symbol (\S+)", " ".join(i.get("description", "") for i in it))
             I.add("error" if v["severity"] == "error" else "warning", f"erc:{v['type']}",
                   v["description"] + " — " + "; ".join(i.get("description", "") for i in it), "schematic",
@@ -47,6 +47,18 @@ def power(net):
     if ground(net["name"]): return False
     if PWR_RX.search(net["name"] or ""): return True
     return any(nd["pintype"] == "power_out" for nd in net["nodes"])
+
+def is_regulator(c):
+    t = " ".join(str(c.get(k) or "") for k in ("lib_id", "description", "value")).lower()
+    return "regulator" in t or bool(re.search(r"\b(ldo|1117|78\d\d|lm317|buck|boost)", t))
+
+def cap_farads(v):
+    """'100nF' / '0.1uF' / '4u7' / '10uF 25V' -> farads (None if unknown)."""
+    m = re.match(r"\s*(\d+(?:\.\d+)?)\s*([pnuµm])?(\d*)", (v or "").replace(",", "."), re.I)
+    if not m: return None
+    mult = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "µ": 1e-6, "m": 1e-3}.get((m.group(2) or "").lower())
+    if mult is None: return None
+    return float(m.group(1) + ("." + m.group(3) if m.group(3) else "")) * mult
 
 def schematic_rules(pj, nl, I, syms):
     comps, nets = nl["components"], nl["nets"]
@@ -81,6 +93,22 @@ def schematic_rules(pj, nl, I, syms):
                 x, y = at(nd["ref"], nd["pin"])
                 I.add("warning", "decoupling", f"{nd['ref']} pin {nd['pin']} ({nd['pinfunction']}) on net {n['name']} has no capacitor to ground",
                       "schematic", x, y, [nd["ref"]], fix="Add a 100 nF (plus bulk) capacitor from this supply pin to GND, placed close to the pin.")
+    # R1b one small (<=1 uF) bypass cap per IC supply pin on each supply net
+    for n in nets:
+        if ground(n["name"]): continue
+        pins = [nd for nd in n["nodes"] if prefix(nd["ref"]) in ("U", "IC") and nd["pintype"] == "power_in"
+                and not ground(nd["pinfunction"] or "") and not is_regulator(comps.get(nd["ref"], {}))]
+        if len(pins) < 2: continue
+        smallc = sorted({nd["ref"] for nd in n["nodes"] if prefix(nd["ref"]) == "C" and is_gnd(two_pin_other(nd["ref"], n["name"]) or "")
+                         and (cap_farads(comps.get(nd["ref"], {}).get("value")) or 1) <= 1.01e-6})
+        if 0 < len(smallc) < len(pins):
+            ics = {}
+            for nd in pins: ics.setdefault(nd["ref"], []).append(nd["pin"])
+            top = max(ics, key=lambda r: len(ics[r])); x, y = at(top, ics[top][0])
+            desc = ", ".join(f"{r} pins {'/'.join(v)}" for r, v in ics.items())
+            I.add("warning", "decoupling_count", f"Net {n['name']} feeds {len(pins)} IC supply pins ({desc}) but has only {len(smallc)} "
+                  f"bypass capacitor(s) <=1uF ({', '.join(smallc)}) — usually one 100 nF per supply pin", "schematic", x, y, list(ics),
+                  fix="Add a 100 nF capacitor per supply pin (check the datasheet's power-supply scheme), each placed at its pin.")
     # R2 I2C pull-ups, R3 open-drain pull-ups
     for n in nets:
         name = n["name"] or ""
@@ -124,12 +152,16 @@ def schematic_rules(pj, nl, I, syms):
             I.add("warning", "single_pin_net", f"Net {n['name']} connects to only {nd['ref']} pin {nd['pin']} — label typo or missing wire?",
                   "schematic", x, y, [nd["ref"]])
 
-def pcb_rules(pj, I):
+def pcb_rules(pj, I, nl=None):
     py = edaenv.pcbnew_python()
     if not py:
         I.add("info", "tool", "pcbnew Python not available: PCB rule checks skipped (DRC still ran)", "pcb"); return
-    out = edaenv.work_tmp() / "pcb_rules.json"
-    p = subprocess.run([py, "-I", str(Path(__file__).parent / "pcb_rules.py"), str(pj["pcb"]), str(out)], capture_output=True, text=True,
+    tmp = edaenv.work_tmp(); out = tmp / "pcb_rules.json"; pt = tmp / "pintypes.json"
+    # pin types/values from the schematic (PCBs made by some tools carry no pad pin types)
+    pt.write_text(json.dumps({"pins": {f"{nd['ref']}:{nd['pin']}": nd["pintype"] for n in (nl or {}).get("nets", []) for nd in n["nodes"]},
+                              "values": {r: c.get("value") for r, c in (nl or {}).get("components", {}).items()},
+                              "regulators": [r for r, c in (nl or {}).get("components", {}).items() if is_regulator(c)]}))
+    p = subprocess.run([py, "-I", str(Path(__file__).parent / "pcb_rules.py"), str(pj["pcb"]), str(out), str(pt)], capture_output=True, text=True,
                        env=edaenv.kicad_env(), timeout=600)
     if not out.exists():
         I.add("info", "tool", "PCB rule script failed: " + p.stderr[-400:], "pcb"); return
@@ -143,12 +175,17 @@ def run_drc(pj, I):
     for kind in ("violations", "unconnected_items", "schematic_parity"):
         for v in d.get(kind, []):
             if v["type"] in ("lib_footprint_issues", "lib_footprint_mismatch") and "library" in v["description"].lower(): lib += 1; continue
-            it = v.get("items", [{}]); p = it[0].get("pos", {})
+            it = v.get("items") or [{}]; p = it[0].get("pos", {})
             refs = re.findall(r"\bof (\w+)|Footprint (\w+)", " ".join(i.get("description", "") for i in it))
             refs = [a or b for a, b in refs]
             sev = "error" if kind != "violations" or v["severity"] == "error" else v["severity"]
-            I.add(sev, f"drc:{v['type']}", v["description"] + " — " + "; ".join(i.get("description", "") for i in it[:2]),
-                  "pcb", p.get("x"), p.get("y"), refs, "drc", layer=None)
+            where, x, y = "pcb", p.get("x"), p.get("y")
+            if x is None:  # e.g. parity "missing footprint": no PCB position -> point at the schematic symbol
+                refs = refs or re.findall(r"\b([A-Z]{1,3}\d+)\b", v["description"])
+                sy = sexpr.all_symbols(pj["sch"]).get(refs[0]) if refs else None
+                if sy: where, x, y = "schematic", sy["x"], sy["y"]
+            I.add(sev, f"drc:{v['type']}", v["description"] + " — " + "; ".join(i.get("description", "") for i in it[:2] if i),
+                  where, x, y, refs, "drc", layer=None)
     if lib: I.add("info", "env", f"{lib} footprints could not be compared with their library (library not configured in this KiCad).", "pcb", source="drc")
 
 def datasheet_notes(pj, I, syms):
@@ -170,7 +207,7 @@ def main():
         run_erc(pj, I, syms)
         nl = edaenv.load_netlist(pj["sch"]); schematic_rules(pj, nl, I, syms); datasheet_notes(pj, I, syms)
     if pj["pcb"] and not a.no_pcb:
-        run_drc(pj, I); pcb_rules(pj, I)
+        run_drc(pj, I); pcb_rules(pj, I, nl)
     order = {"error": 0, "warning": 1, "info": 2}
     I.items.sort(key=lambda i: (order.get(i["severity"], 3), i["where"], i["category"]))
     out = Path(a.out) if a.out else pj["dir"] / "eda_review" / "issues.json"; out.parent.mkdir(parents=True, exist_ok=True)
