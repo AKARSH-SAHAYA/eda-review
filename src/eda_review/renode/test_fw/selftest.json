@@ -1,0 +1,1 @@
+{"uarts": ["usart1"], "i2c_devices": [{"name": "bmp581", "bus": "i2c1", "address": "0x46", "registers": {"0x01": "0x50"}}]}

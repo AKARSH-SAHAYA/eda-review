@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "eda-review": {
+      "command": "uvx",
+      "args": ["--from", "${CLAUDE_PLUGIN_ROOT}", "eda-review-mcp"]
+    }
+  }
+}
