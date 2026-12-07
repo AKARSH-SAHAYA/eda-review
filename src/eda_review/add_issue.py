@@ -12,6 +12,7 @@ def main():
     ap.add_argument("--category", default="review"); ap.add_argument("--message", required=True); ap.add_argument("--fix")
     ap.add_argument("--ref"); ap.add_argument("--pin"); ap.add_argument("--pcb", action="store_true")
     ap.add_argument("--at", nargs=2, type=float); ap.add_argument("--where", choices=["schematic", "pcb"])
+    ap.add_argument("--no-investigate", action="store_true")
     a = ap.parse_args(); pj = edaenv.find_project(a.project)
     ip = pj["dir"] / "eda_review" / "issues.json"
     data = json.loads(ip.read_text()) if ip.exists() else {"project": str(pj["pro"]), "summary": {}, "issues": []}
@@ -31,7 +32,13 @@ def main():
             "x": x, "y": y, "refs": [a.ref] if a.ref else [], "source": "claude", "sheet": None, "layer": None, "suggestion": a.fix}
     ids = {i["id"] for i in data["issues"]}
     while item["id"] in ids: n += 1; item["id"] = f"{a.severity[0].upper()}{n}"
+    import hashlib; item["uid"] = hashlib.sha1(f"{a.category}|{where}|{a.message}".encode()).hexdigest()[:10]
     data["issues"].append(item); data["summary"][a.severity] = data["summary"].get(a.severity, 0) + 1
-    ip.parent.mkdir(parents=True, exist_ok=True); ip.write_text(json.dumps(data, indent=2)); print(json.dumps(item))
+    ip.parent.mkdir(parents=True, exist_ok=True); ip.write_text(json.dumps(data, indent=2))
+    if not a.no_investigate:  # immediately check the datasheets of the parts involved
+        import investigate
+        r = investigate.investigate_issues(a.project, ids=[item["id"]]).get(item["id"], {})
+        item["datasheet_evidence"] = r.get("evidence", []); item["datasheets_missing"] = r.get("datasheets_missing", [])
+    print(json.dumps(item, indent=1))
 if __name__ == "__main__":
     main()

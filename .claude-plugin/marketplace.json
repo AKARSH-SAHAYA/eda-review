@@ -7,7 +7,7 @@
       "name": "eda-review",
       "source": "./",
       "description": "KiCad review: BOM, verified datasheets, ERC/DRC/rule checks with on-design markers, ngspice, PCB calcs, Renode firmware simulation",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "category": "development",
       "tags": ["kicad", "pcb", "hardware", "simulation"]
     }

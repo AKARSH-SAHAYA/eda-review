@@ -8,6 +8,8 @@ A Claude **skill + MCP connector** that reviews and simulates electronics design
 | **Datasheets** | Downloads each part's datasheet by part number (symbol URL → JLCPCB/LCSC catalogue → manufacturer sites, no API keys) and **verifies the PDF mentions the part number**; Claude web-searches the rest |
 | **Checks** | KiCad ERC + DRC (with schematic parity) + engineering rules: missing decoupling, I2C/open-drain pull-ups, crystal load caps, symbol/part mismatch, single-pin nets, decoupling distance, power-track width, crystal trace length |
 | **Datasheet cross-check** | Claude compares pinouts, voltages, required parts, I2C addresses against the datasheet text — quoting it |
+| **Datasheet check on every problem** | As soon as a check or Claude finds a problem, the datasheets of the parts involved are fetched (via the BOM) and the relevant passages (with line numbers) are attached to the issue |
+| **Cross-examination panel** | Each conclusion is checked by 4–5 independent verifier agents (datasheet auditor, netlist tracer, electrical analyst, PCB inspector, devil's advocate). Every challenge must be answered with evidence; the result is *verified*, *disputed* (needs a human) or *withdrawn*, and the full debate is in the report |
 | **Points at errors** | Marked copy of the KiCad project (numbered circles on schematic + PCB `Cmts.User`) and an HTML report with a zoomed view of every issue |
 | **Circuit simulation** | ngspice test benches → `.meas` results, CSV, SVG plots |
 | **PCB calcs** | IPC-2221 track/via current, power-net audit, LDO dissipation |
@@ -55,11 +57,19 @@ Claude Code without the plugin:
 
 ## Tools (connector)
 `doctor`, `install_renode`, `extract_bom`, `fetch_datasheets`, `list_datasheets`, `datasheet_search`, `datasheet_read`,
-`get_netlist`, `run_checks`, `add_issue`, `mark_issues`, `spice_simulate`, `pcb_calc`, `renode_config`, `renode_simulate`,
+`get_netlist`, `run_checks`, `add_issue`, `investigate_issue`, `verification_brief`, `record_verdict`, `record_justification`,
+`cross_examine`, `finalize_verification`, `mark_issues`, `spice_simulate`, `pcb_calc`, `renode_config`, `renode_simulate`,
 `renode_selftest`. The same scripts run standalone: `python3 src/eda_review/<script>.py --help`.
 
+## Cross-examination
+In Claude Code the verifiers run as parallel subagents (`eda-review:datasheet-auditor`, `…:netlist-tracer`, `…:electrical-analyst`,
+`…:pcb-inspector`, `…:devils-advocate`). Elsewhere `cross_examine` starts them as headless `claude -p` sessions (needs the Claude
+Code CLI; each claim costs ~4–5 short sessions of your Claude usage — by default only errors and warnings, max 10 claims).
+Set `EDA_REVIEW_VERIFIER_MODEL` to choose the verifier model. Rules: *verified* = all but one confirm and none reject;
+*withdrawn* = reviewer conceded or half the panel rejects; otherwise *disputed*.
+
 ## Output
-Everything goes to `<project>/eda_review/`: `bom.json`, `datasheets/`, `issues.json`, `report.html`, `marked/` (KiCad copy with markers), `spice/`, `sim/`.
+Everything goes to `<project>/eda_review/`: `bom.json`, `datasheets/`, `issues.json`, `verification.json`, `report.html`, `marked/` (KiCad copy with markers), `spice/`, `sim/`.
 
 ## Notes & limits
 - Native format is KiCad. Altium/Eagle/EasyEDA/CADSTAR designs: import into KiCad first (File → Import Non-KiCad Project).

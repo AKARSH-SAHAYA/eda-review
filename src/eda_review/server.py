@@ -172,6 +172,49 @@ def renode_selftest() -> str:
     return _run("renode_sim.py", "--firmware", t / "selftest.elf", "--mcu", "STM32H743", "--config", t / "selftest.json",
                 "--seconds", "0.2", "--out", Path.home() / ".cache" / "eda-review" / "selftest", timeout=600)
 
+@mcp.tool()
+def investigate_issue(project: str, issue_ids: list[str] | None = None, fetch: bool = True) -> str:
+    """Immediately check the datasheets of the parts involved in issues: finds the parts (issue refs + ICs on mentioned nets),
+    downloads missing datasheets via the BOM, and attaches the most relevant datasheet passages (with line numbers) to each issue.
+    Runs automatically after run_checks and add_issue; call it again after fetching more datasheets. No ids = all errors+warnings."""
+    args = [project] + [a for i in (issue_ids or []) for a in ("--issue", i)] + ([] if fetch else ["--no-fetch"])
+    return _run("investigate.py", *args)
+
+@mcp.tool()
+def verification_brief(project: str, issue_ids: list[str] | None = None, max_claims: int = 10) -> str:
+    """Start cross-examination: returns, per conclusion, the claim block and the panel of 4-5 verifiers
+    (datasheet-auditor, netlist-tracer, electrical-analyst, pcb-inspector for layout issues, devils-advocate).
+    In Claude Code launch each verifier as subagent eda-review:<role> with the claim block; else use cross_examine."""
+    return _run("verify.py", "brief", project, "--max", max_claims, *[a for i in (issue_ids or []) for a in ("--issue", i)])
+
+@mcp.tool()
+def record_verdict(project: str, issue_id: str, verifier: str, verdict: str, reasoning: str, question: str = "",
+                   citations: list[str] | None = None, severity_opinion: str | None = None) -> str:
+    """Record a verifier's verdict (confirm|challenge|reject) on a conclusion. Returns the open challenges to answer."""
+    a = ["verdict", project, "--issue", issue_id, "--verifier", verifier, "--verdict", verdict, "--reasoning", reasoning, "--question", question]
+    a += [x for c in (citations or []) for x in ("--cite", c)] + (["--severity", severity_opinion] if severity_opinion else [])
+    return _run("verify.py", *a)
+
+@mcp.tool()
+def record_justification(project: str, issue_id: str, verifier: str, response: str, citations: list[str] | None = None,
+                         concede: bool = False) -> str:
+    """Answer a verifier's challenge with evidence (datasheet quote, netlist line, measurement) - or concede (claim withdrawn).
+    Then the verifier re-judges in round 2."""
+    a = ["justify", project, "--issue", issue_id, "--verifier", verifier, "--response", response] + [x for c in (citations or []) for x in ("--cite", c)]
+    return _run("verify.py", *(a + (["--concede"] if concede else [])))
+
+@mcp.tool()
+def cross_examine(project: str, issue_ids: list[str] | None = None, round: int = 1, max_claims: int = 10) -> str:
+    """Run the verifier panel headless (claude -p, needs the Claude Code CLI; uses your Claude usage: ~5 sessions per claim).
+    round=1: all verifiers judge; then answer challenges with record_justification; round=2: challengers re-judge; then finalize_verification."""
+    return _run("verify.py", "run", project, "--round", round, "--max", max_claims, *[a for i in (issue_ids or []) for a in ("--issue", i)], timeout=3600)
+
+@mcp.tool()
+def finalize_verification(project: str, issue_ids: list[str] | None = None) -> str:
+    """Compute each conclusion's final status: verified (all but one confirm, no reject) | withdrawn (conceded or >= half reject)
+    | disputed | incomplete. Written to issues.json (field verification) and eda_review/verification.json."""
+    return _run("verify.py", "finalize", project, *[a for i in (issue_ids or []) for a in ("--issue", i)])
+
 def main():
     mcp.run()
 

@@ -12,6 +12,11 @@ PWR_RX = re.compile(r"(^|/)(\+?\d+V\d*|\+?\d+V|V(CC|DD|IN|BAT|BUS|SYS|DDA|REF|US
 PASSIVE = ("R", "C", "L", "FB", "D", "LED", "JP", "TP", "H", "SW", "J", "Y", "X", "F", "Q", "BT")
 GENERIC_LIBS = ("Device:", "power:", "Connector", "Switch:", "Jumper:", "Mechanical:", "Diode:", "LED:", "Crystal", "Oscillator")
 
+def uid(it):
+    """Stable identity across re-runs (ids are renumbered)."""
+    import hashlib
+    return hashlib.sha1(f"{it.get('category')}|{it.get('where')}|{it.get('message')}".encode()).hexdigest()[:10]
+
 def prefix(ref): return re.match(r"[A-Za-z#]+", ref).group(0)
 
 class Issues:
@@ -201,6 +206,8 @@ def datasheet_notes(pj, I, syms):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("project"); ap.add_argument("--out"); ap.add_argument("--no-pcb", action="store_true")
+    ap.add_argument("--no-investigate", action="store_true", help="don't attach datasheet evidence to issues")
+    ap.add_argument("--no-fetch", action="store_true", help="don't download missing datasheets while investigating")
     a = ap.parse_args(); pj = edaenv.find_project(a.project); I = Issues()
     syms = sexpr.all_symbols(pj["sch"]) if pj["sch"] else {}
     if pj["sch"]:
@@ -221,12 +228,20 @@ def main():
     for it in I.items:
         letter = it["severity"][0].upper(); counters[letter] = counters.get(letter, 0) + 1
         it["id"] = f"{letter}{counters[letter]}"
+        it.setdefault("uid", uid(it))
     edaenv.dump({"project": str(pj["pro"] or pj["sch"]), "summary": {k: sum(1 for i in I.items if i["severity"] == k) for k in order},
                  "issues": I.items}, out)
     print(json.dumps({k: sum(1 for i in I.items if i["severity"] == k) for k in order}), "->", out)
     for it in I.items:
         loc = f"{it['where']}@({it['x']:.1f},{it['y']:.1f})" if it["x"] is not None else it["where"]
         print(f"{it['id']:4s} {it['category']:22s} {loc:28s} {it['message'][:150]}")
+    if not a.no_investigate and not a.out and pj["sch"]:
+        import investigate
+        res = investigate.investigate_issues(a.project, min_severity="warning", fetch=not a.no_fetch)
+        n_ev = sum(1 for r in res.values() if r["evidence"])
+        miss = sorted({f"{m['ref']} ({m['part']})" for r in res.values() for m in r["datasheets_missing"]})
+        print(f"datasheet evidence attached to {n_ev}/{len(res)} errors+warnings (field datasheet_evidence; investigate.py for details)"
+              + (f"; datasheets still needed (web search): {', '.join(miss)}" if miss else ""))
 
 if __name__ == "__main__":
     main()

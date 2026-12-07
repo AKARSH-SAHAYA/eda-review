@@ -43,6 +43,17 @@ Record each real finding with `add_issue` (ref + pin for schematic, `on_pcb=true
 **Quote the datasheet sentence/table and section in the message** — never state a datasheet requirement from memory;
 if the text does not say it, don't claim it.
 
+## 4b. Immediate datasheet check + cross-examination (do this for every conclusion)
+- `run_checks` and `add_issue` automatically attach `datasheet_evidence` (quotes + line numbers from the involved parts'
+  datasheets). Read it before concluding anything; `investigate_issue` re-runs it (e.g. after fetching more datasheets).
+- Before reporting, cross-examine the errors/warnings: `verification_brief` → for each claim launch its panel (4-5 verifiers)
+  **in parallel** as subagents `eda-review:<role>` with the claim block as prompt (or `cross_examine` when subagents are not
+  available) → `record_verdict` for each answer.
+- For every challenge/reject you MUST justify yourself with evidence via `record_justification` (quote datasheet/netlist/
+  measurement), or concede if they are right. Then send your answer to that verifier for round 2 and record its final verdict.
+- `finalize_verification`. Report verified issues as findings, disputed ones as "needs human check" with the open question,
+  withdrawn ones only in a short list. Never upgrade a claim's certainty beyond what the panel confirmed.
+
 ## 5. Point at the errors — `mark_issues`
 Produces `eda_review/marked/<name>.kicad_pro` (coloured numbered circles + labels on the schematic, PCB layer `Cmts.User`)
 and `eda_review/report.html` (each issue with message, fix and a zoomed image of the exact spot). Give both paths and

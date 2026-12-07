@@ -34,12 +34,47 @@ def svg_group(svg_path, gid):
     body = re.sub(r"<title>.*?</title>|<desc>.*?</desc>", "", body, flags=re.S)
     return f'<g id="{gid}">{body}</g>', [float(v) for v in m.group(1).split()]
 
+BADGE = {"verified": "#2e7d32", "disputed": "#f9a825", "withdrawn": "#757575", "incomplete": "#90a4ae"}
+
+def verification_html(it):
+    v = it.get("verification"); c = it.get("_ledger")
+    if not v: return ""
+    head = (f'<span class="badge" style="background:{BADGE.get(v["status"], "#999")}">{v["status"].upper()}</span> '
+            f'panel {v["confirm"]}✔ {v["challenge"]}? {v["reject"]}✘ of {v["panel"]}'
+            + (f' · panel severity: {v["panel_severity"]}' if v.get("panel_severity") else ""))
+    rows = ""
+    if c:
+        ev = sorted([("v", x) for x in c["verdicts"]] + [("j", x) for x in c["justifications"]], key=lambda t: t[1]["at"])
+        for kind, x in ev:
+            if kind == "v":
+                q = f'<br><i>Q: {html.escape(x["question"])}</i>' if x.get("question") else ""
+                cit = "".join(f"<li>{html.escape(t)}</li>" for t in (x.get("citations") or [])[:3])
+                rows += (f'<div class="vd"><b>R{x["round"]} {html.escape(x["verifier"])}: {x["verdict"]}</b> — {html.escape(x["reasoning"])}{q}'
+                         + (f"<ul>{cit}</ul>" if cit else "") + "</div>")
+            else:
+                rows += (f'<div class="vj"><b>Reviewer → {html.escape(x["verifier"])}{" (conceded)" if x.get("concede") else ""}:</b> '
+                         f'{html.escape(x["response"])}</div>')
+    return f'<details class="ver"><summary>{head}</summary>{rows}</details>'
+
+def evidence_html(it):
+    ev = it.get("datasheet_evidence") or []; miss = it.get("datasheets_missing") or []
+    if not ev and not miss: return ""
+    body = "".join(f'<div class="ev"><b>{html.escape(e["part"])}</b> (datasheet line {e["line"]})<pre>{html.escape(e["text"])}</pre></div>' for e in ev[:4])
+    body += "".join(f'<div class="ev">No datasheet yet for {html.escape(m["ref"])} ({html.escape(str(m["part"]))})</div>' for m in miss)
+    return f'<details class="evd"><summary>Datasheet evidence ({len(ev)})</summary>{body}</details>'
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("project"); ap.add_argument("--issues"); ap.add_argument("--min-severity", default="info")
     a = ap.parse_args(); pj = edaenv.find_project(a.project)
     rv = pj["dir"] / "eda_review"; issues_p = Path(a.issues) if a.issues else rv / "issues.json"
     data = json.loads(issues_p.read_text())
-    items = [i for i in data["issues"] if SEV[i["severity"]] <= SEV[a.min_severity]]
+    vp = rv / "verification.json"
+    ledger = json.loads(vp.read_text())["claims"] if vp.exists() else {}
+    for i in data["issues"]:
+        c = ledger.get(i.get("uid") or "")
+        if c: i["_ledger"] = c; i.setdefault("verification", c.get("final"))
+    withdrawn = [i for i in data["issues"] if (i.get("verification") or {}).get("status") == "withdrawn"]
+    items = [i for i in data["issues"] if SEV[i["severity"]] <= SEV[a.min_severity] and i not in withdrawn]
     located = [i for i in items if i.get("x") is not None]
     # ---------- 1. marked copy ----------
     mk = rv / "marked"
@@ -93,7 +128,12 @@ def main():
         cards.append(f'<div class="card {it["severity"]}"><div class="hd"><b>{it["id"]}</b> <span class="cat">{html.escape(it["category"])}</span>'
                      f'<span class="loc">{html.escape(loc)}{" · " + ", ".join(it["refs"]) if it["refs"] else ""}</span></div>'
                      f'<div class="msg">{html.escape(it["message"])}</div>'
-                     + (f'<div class="fix">Fix: {html.escape(it["suggestion"])}</div>' if it.get("suggestion") else "") + img + "</div>")
+                     + (f'<div class="fix">Fix: {html.escape(it["suggestion"])}</div>' if it.get("suggestion") else "")
+                     + verification_html(it) + evidence_html(it) + img + "</div>")
+    if withdrawn:
+        cards.append("<h2>Withdrawn after cross-examination</h2>" + "".join(
+            f'<div class="card info"><div class="hd"><b>{i["id"]}</b> <span class="cat">{html.escape(i["category"])}</span></div>'
+            f'<div class="msg"><s>{html.escape(i["message"])}</s></div>{verification_html(i)}</div>' for i in withdrawn))
     overview = []
     for name, (gid, vb) in views.items():
         dots = "".join(f'<circle cx="{i["x"]}" cy="{i["y"]}" r="{2 if gid=="pcb" else 4}" fill="none" stroke="{COL[i["severity"]]}" stroke-width="{0.4 if gid=="pcb" else 0.8}"/>'
@@ -108,7 +148,10 @@ body{{font:14px system-ui,sans-serif;margin:24px;background:#fafafa;color:#222}}
 .error{{border-color:#e53935}} .warning{{border-color:#fb8c00}} .info{{border-color:#1e88e5}}
 .hd{{display:flex;gap:12px;align-items:baseline}} .cat{{color:#666}} .loc{{margin-left:auto;color:#888;font-size:12px}}
 .msg{{margin:6px 0}} .fix{{color:#2e7d32}} .zoom{{width:420px;height:280px;border:1px solid #ddd;margin-top:6px}}
-.ov{{width:100%;max-height:90vh;border:1px solid #ddd}} svg text{{font-family:sans-serif}}</style></head><body>
+.ov{{width:100%;max-height:90vh;border:1px solid #ddd}}
+.badge{{color:#fff;border-radius:4px;padding:1px 6px;font-size:12px;font-weight:600}} details{{margin:6px 0}} summary{{cursor:pointer;color:#444}}
+.vd{{margin:6px 0 6px 12px;font-size:13px}} .vj{{margin:6px 0 6px 12px;font-size:13px;color:#1565c0}}
+.ev pre{{white-space:pre-wrap;background:#f5f5f5;padding:6px;font-size:12px;margin:4px 0}} svg text{{font-family:sans-serif}}</style></head><body>
 <h1>EDA review — {html.escape(pj['name'])}</h1>
 <div class="sum"><span style="color:#e53935">{s.get('error',0)} errors</span><span style="color:#fb8c00">{s.get('warning',0)} warnings</span><span style="color:#1e88e5">{s.get('info',0)} info</span></div>
 <p>Marked KiCad copy: <code>{html.escape(str(mk))}</code> (schematic: red circles + labels; PCB: layer Cmts.User)</p>
