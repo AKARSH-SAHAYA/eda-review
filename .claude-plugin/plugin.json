@@ -1,7 +1,7 @@
 {
   "name": "eda-review",
   "displayName": "EDA Review",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Review and simulate KiCad designs: BOM + verified datasheets, ERC/DRC + engineering rule checks with markers on the schematic/PCB, ngspice circuit simulation, IPC-2221 PCB calcs, and Proteus-style firmware simulation in Renode.",
   "author": { "name": "Akarsh Sahaya", "url": "https://github.com/AKARSH-SAHAYA" },
   "homepage": "https://github.com/AKARSH-SAHAYA/eda-review",

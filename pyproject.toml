@@ -1,12 +1,12 @@
 [project]
 name = "eda-review"
-version = "0.2.1"
+version = "0.3.0"
 description = "Claude skill + MCP connector: KiCad design review, datasheet fetching, ERC/DRC/rule checks with on-design markers, ngspice and Renode firmware simulation"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
 authors = [{ name = "Akarsh Sahaya" }]
-dependencies = ["mcp>=1.2", "requests>=2.28"]
+dependencies = ["mcp>=1.2", "requests>=2.28", "openpyxl>=3.1"]
 keywords = ["kicad", "pcb", "eda", "mcp", "claude", "renode", "ngspice", "datasheet"]
 
 [project.scripts]

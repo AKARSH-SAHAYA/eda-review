@@ -52,14 +52,31 @@ def pcbnew_python():
 def find_project(path):
     """Accept a .kicad_pro/.kicad_sch/.kicad_pcb or a folder; return dict of the project's files."""
     p = Path(path).expanduser().resolve()
+    if p.name == "design.json": p = p.parent.parent
+    if p.is_dir() and p.name == "eda_review" and (p / "design.json").exists(): p = p.parent
     if p.is_dir():
         pros = sorted(p.glob("*.kicad_pro"))
-        if not pros: raise SystemExit(f"No .kicad_pro in {p}")
+        if not pros and (p / "eda_review" / "design.json").exists():  # non-KiCad design imported with intake.py
+            d = json.loads((p / "eda_review" / "design.json").read_text())
+            return {"dir": p, "name": d.get("name") or p.name, "pro": None, "sch": None, "pcb": None,
+                    "design": p / "eda_review" / "design.json"}
+        if not pros: raise SystemExit(f"No KiCad project in {p}: run intake_design on your files first (schematic PDF, BOM, netlist, PCB)")
         p = [x for x in pros if not x.stem.endswith("_routed")][0] if len(pros) > 1 else pros[0]
     stem = p.with_suffix("")
     files = {"dir": p.parent, "name": stem.name,
              "pro": stem.with_suffix(".kicad_pro"), "sch": stem.with_suffix(".kicad_sch"), "pcb": stem.with_suffix(".kicad_pcb")}
-    return {k: (v if not isinstance(v, Path) or k == "dir" or v.exists() else None) for k, v in files.items()}
+    out = {k: (v if not isinstance(v, Path) or k == "dir" or v.exists() else None) for k, v in files.items()}
+    dj = p.parent / "eda_review" / "design.json"
+    out["design"] = dj if dj.exists() else None
+    return out
+
+def netlist(pj):
+    """Components + nets: from the KiCad schematic if there is one, else from an imported design (intake.py)."""
+    if pj.get("sch"): return load_netlist(pj["sch"])
+    if pj.get("design"):
+        d = json.loads(Path(pj["design"]).read_text())
+        return {"components": d.get("components", {}), "nets": d.get("nets", [])}
+    raise SystemExit("No schematic or imported netlist for this design")
 
 def dump(obj, path):
     Path(path).write_text(json.dumps(obj, indent=2, default=str))
@@ -69,6 +86,11 @@ def load_netlist(sch):
     import xml.etree.ElementTree as ET
     tmp = work_tmp(); xmlp = tmp / "net.xml"
     run_cli(["sch", "export", "netlist", "--format", "kicadxml", "-o", str(xmlp), str(sch)])
+    return parse_kicad_xml(xmlp)
+
+def parse_kicad_xml(xmlp):
+    """Parse a KiCad XML netlist file (kicad-cli --format kicadxml, or File > Export > Netlist)."""
+    import xml.etree.ElementTree as ET
     root = ET.parse(xmlp).getroot()
     libdocs = {}
     for lp in root.iter("libpart"):

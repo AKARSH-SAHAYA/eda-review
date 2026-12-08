@@ -1,16 +1,21 @@
 ---
 name: eda-review
-description: Review and simulate electronics designs (KiCad schematic + PCB). Extracts the BOM, downloads and verifies each part's datasheet by part number, runs ERC/DRC plus engineering rule checks, cross-checks the design against datasheets, simulates circuits (ngspice) and PCB current/thermal limits, and runs uploaded firmware (ELF/HEX/BIN) on a simulated board in Renode (Proteus-style). Every problem is pointed at on the schematic/PCB (marked KiCad copy + HTML report with zoomed views). Use when the user asks to review, verify, check, audit or simulate a PCB/schematic/KiCad project, fetch datasheets for a BOM, or test firmware against their board.
+description: Review and simulate electronics designs - KiCad projects or any schematic PDF / BOM / netlist / PCB files. Extracts the BOM, downloads and verifies each part's datasheet by part number, runs ERC/DRC plus engineering rule checks, cross-checks the design against datasheets, simulates circuits (ngspice) and PCB current/thermal limits, and runs uploaded firmware (ELF/HEX/BIN) on a simulated board in Renode (Proteus-style). Every problem is pointed at on the schematic/PCB (marked KiCad copy + HTML report with zoomed views). Use when the user asks to review, verify, check, audit or simulate a PCB/schematic/KiCad project, fetch datasheets for a BOM, or test/simulate firmware (.elf/.hex/.bin) on their board.
 ---
 
 # EDA review & simulation
 
-Use the **eda-review MCP tools** (this plugin's connector). All outputs go to `<project>/eda_review/`.
+Use the **eda-review MCP tools** (this plugin's connector). All outputs go to `<design_dir>/eda_review/`.
 **Never modify the user's original design files** — markers go into `eda_review/marked/`, a copy.
-Every tool takes the project folder or its `.kicad_pro`.
 
-Other EDA tools (Altium, Eagle, EasyEDA, CADSTAR, P-CAD): ask the user to import into KiCad first
-(KiCad → File → Import Non-KiCad Project), then review the imported project.
+## Start: get the design — `intake_design`
+Ask for whatever the user has: KiCad project folder, schematic PDF, PCB file, BOM (csv/xlsx), netlist (KiCad, Altium/Protel).
+`intake_design(paths)` classifies them, merges BOM part numbers into the netlist, reports BOM/schematic/PDF mismatches
+(these become `bom_mismatch` issues in run_checks), detects the MCU and returns `design_dir` — pass it as `project` to
+every other tool. Without a KiCad schematic, ERC and markers are skipped but rule checks run on the imported netlist.
+Schematic PDF only: read the pages with `view_schematic_page` and confirm values/connections yourself; record findings
+with `add_issue`. Native Altium/Eagle/EasyEDA files: suggest exporting a netlist + BOM (or KiCad → File → Import) for full checks.
+Then continue with steps 0–7; at step 7 **ask the user for their firmware file** (`find_firmware` suggests candidates).
 
 ## 0. Environment
 Call `doctor` once per session. A missing tool only disables its step; give the user the install hint it prints.
@@ -68,6 +73,8 @@ every part has a Sim model; on errors the tool shows the offending netlist line.
 Turn violations into issues with `add_issue(on_pcb=true)`.
 
 ## 7. Firmware simulation (Renode, Proteus-style)
+Ask the user for the firmware (.elf preferred; .hex; .bin is loaded at 0x08000000). None yet → offer to write a small
+bare-metal test firmware for the board's sensors (pins/addresses from the netlist + datasheets).
 1. `renode_config(project)` drafts `eda_review/sim.json`: MCU platform + every I2C device on the schematic. Devices Renode
    models natively become `builtin_devices`; the rest use the generic register-map model. **Fill in from the datasheets**:
    7-bit address (with strap pins from the schematic) and the registers the firmware checks (CHIP_ID/WHO_AM_I, status, a plausible

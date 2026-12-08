@@ -1,0 +1,51 @@
+{
+  "manifest_version": "0.4",
+  "name": "eda-review",
+  "display_name": "EDA Review & Simulation",
+  "version": "0.3.0",
+  "description": "Review electronics designs (KiCad, schematic PDF, BOM, netlist, PCB): datasheets, rule checks, verifier panel, ngspice and Renode firmware simulation.",
+  "long_description": "Give Claude your design files. It fetches the datasheet of every part, runs ERC/DRC and engineering rule checks, cross-examines its findings, marks problems on the schematic/PCB, asks for your firmware and runs it on a simulated copy of the board with a live UART terminal. Uses KiCad (kicad-cli), ngspice, poppler and Renode when installed - the doctor tool reports what is available.",
+  "author": {
+    "name": "AKARSH-SAHAYA",
+    "url": "https://github.com/AKARSH-SAHAYA"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AKARSH-SAHAYA/eda-review"
+  },
+  "homepage": "https://github.com/AKARSH-SAHAYA/eda-review",
+  "license": "MIT",
+  "keywords": [
+    "kicad",
+    "pcb",
+    "schematic",
+    "datasheet",
+    "renode",
+    "ngspice",
+    "firmware"
+  ],
+  "server": {
+    "type": "uv",
+    "entry_point": "src/eda_review/server.py",
+    "mcp_config": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "${__dirname}",
+        "eda-review-mcp"
+      ]
+    }
+  },
+  "tools_generated": true,
+  "prompts_generated": true,
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "python": ">=3.10"
+    }
+  }
+}

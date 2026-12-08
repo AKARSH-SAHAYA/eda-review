@@ -144,7 +144,7 @@ def schematic_rules(pj, nl, I, syms):
             x, y = at(ref); I.add("error", "footprint", f"{ref} ({c['value']}) has no footprint assigned", "schematic", x, y, [ref])
         val = re.sub(r"[^A-Z0-9]", "", c["value"].upper()); m = re.match(r"[A-Z]{2,}\d{2,}", val)
         libpart = re.sub(r"[^A-Z0-9]", "", c["lib_id"].split(":")[-1].upper())
-        if m and not c["lib_id"].startswith(GENERIC_LIBS) and prefix(ref) in ("U", "IC", "Q") and m.group(0) not in libpart:
+        if m and libpart and not c["lib_id"].startswith(GENERIC_LIBS) and prefix(ref) in ("U", "IC", "Q") and m.group(0) not in libpart:
             x, y = at(ref); I.add("warning", "symbol_mismatch",
                 f"{ref}: value '{c['value']}' but symbol is '{c['lib_id']}' — check the pinout against the {c['value']} datasheet",
                 "schematic", x, y, [ref], fix="Use the matching symbol or confirm pin numbers/names are identical.")
@@ -210,9 +210,17 @@ def main():
     ap.add_argument("--no-fetch", action="store_true", help="don't download missing datasheets while investigating")
     a = ap.parse_args(); pj = edaenv.find_project(a.project); I = Issues()
     syms = sexpr.all_symbols(pj["sch"]) if pj["sch"] else {}
-    if pj["sch"]:
-        run_erc(pj, I, syms)
-        nl = edaenv.load_netlist(pj["sch"]); schematic_rules(pj, nl, I, syms); datasheet_notes(pj, I, syms)
+    nl = None
+    if pj["sch"] or pj.get("design"):
+        if pj["sch"]: run_erc(pj, I, syms)
+        else: I.add("info", "env", "No KiCad schematic: ERC skipped; rule checks ran on the imported netlist "
+                    "(pin types unknown, so supply/open-drain rules are limited).", "schematic")
+        nl = edaenv.netlist(pj); schematic_rules(pj, nl, I, syms); datasheet_notes(pj, I, syms)
+    if pj.get("design"):  # BOM / netlist / PDF consistency found by intake.py
+        for c in json.loads(Path(pj["design"]).read_text()).get("consistency", []):
+            r0 = (c.get("refs") or [None])[0]; s0 = syms.get(r0, {}) if r0 else {}
+            I.add(c["severity"], "bom_mismatch", c["message"], "schematic", s0.get("x"), s0.get("y"), c.get("refs") or [],
+                  fix="Make the BOM and the schematic agree (same revision), then re-run intake_design.")
     if pj["pcb"] and not a.no_pcb:
         run_drc(pj, I); pcb_rules(pj, I, nl)
     order = {"error": 0, "warning": 1, "info": 2}
@@ -229,13 +237,13 @@ def main():
         letter = it["severity"][0].upper(); counters[letter] = counters.get(letter, 0) + 1
         it["id"] = f"{letter}{counters[letter]}"
         it.setdefault("uid", uid(it))
-    edaenv.dump({"project": str(pj["pro"] or pj["sch"]), "summary": {k: sum(1 for i in I.items if i["severity"] == k) for k in order},
+    edaenv.dump({"project": str(pj["pro"] or pj["sch"] or pj.get("design")), "summary": {k: sum(1 for i in I.items if i["severity"] == k) for k in order},
                  "issues": I.items}, out)
     print(json.dumps({k: sum(1 for i in I.items if i["severity"] == k) for k in order}), "->", out)
     for it in I.items:
         loc = f"{it['where']}@({it['x']:.1f},{it['y']:.1f})" if it["x"] is not None else it["where"]
         print(f"{it['id']:4s} {it['category']:22s} {loc:28s} {it['message'][:150]}")
-    if not a.no_investigate and not a.out and pj["sch"]:
+    if not a.no_investigate and not a.out and nl:
         import investigate
         res = investigate.investigate_issues(a.project, min_severity="warning", fetch=not a.no_fetch)
         n_ev = sum(1 for r in res.values() if r["evidence"])

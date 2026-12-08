@@ -8,11 +8,24 @@ except ImportError:  # mcp 1.x
     from mcp.server.fastmcp import FastMCP
 
 HERE = Path(__file__).resolve().parent
-mcp = FastMCP("eda-review", instructions=(
-    "Electronics design review for KiCad projects. Typical flow: doctor -> extract_bom -> fetch_datasheets "
-    "(web-search any 'needs_web_search' parts, then fetch_datasheets with urls) -> run_checks -> read datasheets with "
-    "datasheet_search and record real findings with add_issue (quote the datasheet) -> mark_issues (marked KiCad copy + "
-    "HTML report) -> spice_simulate / pcb_calc / renode_config + renode_simulate. Never edit the user's original design files."))
+FLOW = """eda-review: electronics design review + simulation. Works for KiCad projects AND for designs from other tools
+(schematic PDF, BOM csv/xlsx, netlist KiCad/Altium/Protel, PCB).
+WHEN THE USER WANTS A BOARD REVIEWED/SIMULATED, follow this flow:
+1. Ask for the design files if not given (any of: KiCad project folder, schematic PDF, PCB file, BOM, netlist) ->
+   intake_design(paths). It reports what each file is, BOM/schematic mismatches and which checks are possible.
+   Schematic PDF only: look at the pages with view_schematic_page and confirm values/connections visually.
+2. fetch_datasheets(design_dir) for every part; for 'needs_web_search' parts find the manufacturer PDF on the web and call
+   fetch_datasheets again with urls={"U5": "https://...pdf"}.
+3. run_checks(design_dir) -> read the datasheets (datasheet_search) for every error/warning and for each IC's key pins;
+   record real findings with add_issue (quote the datasheet) -> cross_examine/finalize_verification -> mark_issues.
+4. If the board has a microcontroller: ASK THE USER FOR THE FIRMWARE FILE (.elf preferred, .hex or .bin) - find_firmware
+   lists candidates in the design folder. Then renode_config -> fill sim.json from the datasheets (I2C addresses from the
+   strap pins, ID/data registers, realistic sensor sequences) -> renode_simulate headless to check it boots ->
+   renode_simulate(gui=True) so the user SEES the board running (live UART terminal).
+   No firmware yet? Offer to write a small test firmware for the board's sensors.
+5. Analog parts (regulators, filters, op-amps): spice_simulate. Trace/via/LDO maths: pcb_calc.
+Never edit the user's original design files. Run doctor first on a new machine (install_renode if needed)."""
+mcp = FastMCP("eda-review", instructions=FLOW)
 MAX = 60000
 
 def _run(script, *args, timeout=1800):
@@ -48,7 +61,9 @@ def fetch_datasheets(project: str, urls: dict[str, str] | None = None, refresh: 
     """Download and verify datasheets for the BOM (run extract_bom first). Sources: symbol URL, JLCPCB/LCSC catalogue (exact
     part-number match), manufacturer URL patterns. Every PDF must mention the part number. For parts reported as
     needs_web_search, find the manufacturer PDF and pass urls={"U5": "https://...pdf"}."""
-    args = [_review_dir(project) / "bom.json"] + [a for r, u in (urls or {}).items() for a in ("--url", f"{r}={u}")]
+    bom = _review_dir(project) / "bom.json"
+    if not bom.exists(): _run("kicad_bom.py", project)
+    args = [bom] + [a for r, u in (urls or {}).items() for a in ("--url", f"{r}={u}")]
     if refresh: args.append("--refresh")
     return _run("fetch_datasheets.py", *args)
 
@@ -87,7 +102,7 @@ def get_netlist(project: str, refs: list[str] | None = None) -> str:
     """Components (value, footprint, lib symbol, fields) and nets with pin names/types from the schematic.
     Optionally only nets touching the given refs."""
     import edaenv
-    nl = edaenv.load_netlist(edaenv.find_project(project)["sch"])
+    nl = edaenv.netlist(edaenv.find_project(project))
     comps = {k: {kk: v[kk] for kk in ("value", "footprint", "lib_id", "datasheet", "fields")} for k, v in nl["components"].items()
              if not k.startswith("#") and (not refs or k in refs)}
     nets = [n for n in nl["nets"] if not refs or any(nd["ref"] in refs for nd in n["nodes"])]
@@ -217,6 +232,67 @@ def finalize_verification(project: str, issue_ids: list[str] | None = None) -> s
     """Compute each conclusion's final status: verified (all but one confirm, no reject) | withdrawn (conceded or >= half reject)
     | disputed | incomplete. Written to issues.json (field verification) and eda_review/verification.json."""
     return _run("verify.py", "finalize", project, *[a for i in (issue_ids or []) for a in ("--issue", i)])
+
+@mcp.tool()
+def intake_design(paths: list[str], out_dir: str | None = None, name: str | None = None) -> str:
+    """START HERE with any design files: KiCad project folder/.kicad_pro, schematic PDF, PCB (.kicad_pcb, Gerbers noted),
+    BOM (.csv/.tsv/.xlsx from Altium, KiCad, OrCAD, EasyEDA, JLCPCB...), netlist (KiCad XML/S-expr, Altium/Protel .net).
+    Paths may be files or folders. Builds <design_dir>/eda_review/design.json + bom.json, cross-checks BOM vs netlist vs PDF,
+    detects the MCU and Renode platform, and returns which checks/simulations are possible and the design_dir to use as
+    `project` in all other tools."""
+    return _run("intake.py", *paths, *(["--out", out_dir] if out_dir else []), *(["--name", name] if name else []))
+
+@mcp.tool()
+def view_schematic_page(pdf: str, page: int = 1, dpi: int = 110):
+    """Render one page of a schematic PDF as an image so you can read it (values, connections, notes). Use for PDF-only
+    designs and to confirm anything the text extraction can't show. Higher dpi (150-200) for dense sheets."""
+    import intake
+    png = intake.render_pdf_page(pdf, page, Path(pdf).expanduser().resolve().parent / "eda_review" / "pages", dpi)
+    try:
+        from mcp.server.mcpserver.utilities.types import Image
+    except ImportError:
+        from mcp.server.fastmcp import Image
+    return Image(path=str(png))
+
+@mcp.tool()
+def find_firmware(project: str, extra_dirs: list[str] | None = None) -> str:
+    """List firmware images (.elf/.axf/.hex/.bin) in the design folder (and extra_dirs), newest first, so you can propose
+    one to the user. Always confirm the file with the user before simulating; .elf is preferred (has symbols)."""
+    import time
+    base = edaenv_dir(project); dirs = [base] + [Path(d).expanduser() for d in (extra_dirs or [])]
+    found = []
+    for d in dirs:
+        for f in d.rglob("*"):
+            if f.suffix.lower() in (".elf", ".axf", ".hex", ".bin") and f.is_file() and "eda_review" not in f.parts \
+                    and "renode" not in str(f).lower() and f.stat().st_size > 200:
+                found.append((f.stat().st_mtime, f))
+    rank = {".elf": 0, ".axf": 0, ".hex": 1, ".bin": 2}
+    found.sort(key=lambda tf: (rank[tf[1].suffix.lower()], -tf[0]))
+    if not found:
+        return ("No firmware found. Ask the user for the path to their .elf/.hex/.bin (build output, e.g. Debug/<name>.elf "
+                "in STM32CubeIDE, .pio/build/<env>/firmware.elf in PlatformIO) - or offer to write a test firmware.")
+    return json.dumps([{"path": str(f), "size": f.stat().st_size, "modified": time.strftime("%Y-%m-%d %H:%M", time.localtime(t))}
+                       for t, f in found[:15]], indent=1)
+
+def edaenv_dir(project):
+    import edaenv
+    return edaenv.find_project(project)["dir"]
+
+@mcp.prompt()
+def review_board(design_files: str = "", firmware: str = "") -> str:
+    """Full board review: intake design files -> datasheets -> checks -> verified findings -> firmware simulation."""
+    return (f"Review my board with the eda-review tools.\nDesign files: {design_files or '(ask me)'}\n"
+            f"Firmware: {firmware or '(ask me when you get to simulation)'}\n\nFollow this flow:\n{FLOW}")
+
+@mcp.prompt()
+def simulate_firmware(design_dir: str = "", firmware: str = "") -> str:
+    """Run my firmware on a simulated copy of my board and show it live."""
+    return (f"Simulate my firmware on my board with eda-review. Design: {design_files_or(design_dir)}. Firmware: "
+            f"{firmware or '(ask me; use find_firmware to suggest candidates)'}. Do step 4 of this flow, then show it with "
+            f"renode_simulate(gui=True) and tell me how to interact:\n{FLOW}")
+
+def design_files_or(x):
+    return x or "(ask me for the design folder/files, then intake_design)"
 
 def main():
     mcp.run()

@@ -126,7 +126,7 @@ def investigate(pj, issue, nl, fetch=True):
 
 def investigate_issues(project, ids=None, min_severity="warning", fetch=True, quiet=False):
     pj = edaenv.find_project(project); rv, data = _load(pj)
-    nl = edaenv.load_netlist(pj["sch"])
+    nl = edaenv.netlist(pj)
     todo = [i for i in data["issues"] if (ids and i["id"] in ids) or
             (not ids and SEV.get(i["severity"], 3) <= SEV[min_severity] and i.get("category") not in SKIP_CATEGORIES)]
     results = {}

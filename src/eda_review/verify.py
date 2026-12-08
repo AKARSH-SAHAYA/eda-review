@@ -129,7 +129,7 @@ def _now():
 
 # ---------------------------------------------------------------- briefs
 def claim_block(pj, it, nl=None):
-    nl = nl or edaenv.load_netlist(pj["sch"])
+    nl = nl or edaenv.netlist(pj)
     refs = it.get("involved_refs") or it.get("refs") or []
     comp = [f"{r}: {nl['components'][r]['value']} | {nl['components'][r]['lib_id']} | {nl['components'][r]['footprint']}"
             for r in refs if r in nl["components"]]
@@ -150,7 +150,7 @@ Location: {loc}; refs: {', '.join(it.get('refs') or []) or '-'}
 Statement: {it['message']}
 Proposed fix: {it.get('suggestion') or '-'}
 
-PROJECT: {pj['dir']}  (schematic {pj['sch'].name if pj['sch'] else '-'}, PCB {pj['pcb'].name if pj['pcb'] else '-'})
+PROJECT: {pj['dir']}  (schematic {pj['sch'].name if pj['sch'] else '-'}, PCB {pj['pcb'].name if pj['pcb'] else '-'}{', imported design ' + str(pj.get('design')) if pj.get('design') else ''})
 Parts involved:
   """ + "\n  ".join(comp or ["-"]) + """
 Nets touching them (ref.pin(function)):
@@ -158,7 +158,7 @@ Nets touching them (ref.pin(function)):
 Datasheet text files: {', '.join(files) or 'none downloaded'}
 Datasheet passages found automatically (verify them, they may be incomplete):
 {ev or '  none'}
-Full netlist: python3 -c "import sys; sys.path.insert(0,'{HERE}'); import edaenv, json; nl=edaenv.load_netlist('{pj['sch']}'); print(json.dumps(nl['nets']))"
+Full netlist: python3 -c "import sys; sys.path.insert(0,'{HERE}'); import edaenv, json; nl=edaenv.netlist(edaenv.find_project('{pj['dir']}')); print(json.dumps(nl['nets']))"
 PCB access: /usr/bin/python3 -c "import pcbnew; b=pcbnew.LoadBoard('{pj['pcb']}'); ..." (units: pcbnew.ToMM)"""
 
 
@@ -191,7 +191,7 @@ point, otherwise keep challenge/reject and say why)."""
 
 def brief(project, ids=None, max_claims=10):
     pj, rv, ip, vp, data, led = _load(project)
-    nl = edaenv.load_netlist(pj["sch"]); out = []
+    nl = edaenv.netlist(pj); out = []
     for it in select(data, ids, max_claims):
         u = _uid(it); it["uid"] = u
         c = led["claims"].setdefault(u, {"issue_id": it["id"], "statement": it["message"], "created": _now(),

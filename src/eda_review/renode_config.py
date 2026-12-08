@@ -12,7 +12,7 @@ BUILTIN = {r"TMP108": "Sensors.TMP108", r"TMP103": "Sensors.TMP103", r"SI70\d\d"
            r"MAX30208": "Sensors.MAX30208", r"AK09916": "Sensors.AK09916", r"PAC1934": "Sensors.PAC1934", r"ICP.?101": "Sensors.ICP_101xx"}
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("project"); ap.add_argument("--out"); a = ap.parse_args()
-    pj = edaenv.find_project(a.project); nl = edaenv.load_netlist(pj["sch"]); comps = nl["components"]
+    pj = edaenv.find_project(a.project); nl = edaenv.netlist(pj); comps = nl["components"]
     mcu = next((c for c in comps.values() if re.search(r"MCU_|STM32|nRF|ATSAM|RP2040|GD32|EFR32", c["lib_id"] + c["value"], re.I)), None)
     devices, buses = [], {}
     for n in nl["nets"]:

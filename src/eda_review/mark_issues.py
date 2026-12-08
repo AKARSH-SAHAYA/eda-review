@@ -90,10 +90,12 @@ def main():
     by_file = {}
     for it in located:
         if it["where"] != "schematic": continue
+        if not pj["sch"]: continue
         f = Path(syms[it["refs"][0]]["file"]).name if it["refs"] and it["refs"][0] in syms else pj["sch"].name
         by_file.setdefault(f, []).append(it)
     for f, its in by_file.items(): mark_schematic(mk / f, its)
-    ok_sch = edaenv.run_cli(["sch", "export", "netlist", "-o", str(edaenv.work_tmp() / "chk.net"), str(mk / pj["sch"].name)], check=False).returncode == 0
+    ok_sch = pj["sch"] is not None and edaenv.run_cli(["sch", "export", "netlist", "-o", str(edaenv.work_tmp() / "chk.net"),
+                                                         str(mk / pj["sch"].name)], check=False).returncode == 0
     pcb_n = 0
     if pj["pcb"]:
         py = edaenv.pcbnew_python()

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Extract a grouped BOM from a KiCad schematic.  usage: kicad_bom.py <project|.kicad_sch> [--out bom.json]
 Groups by (Value, Footprint, MPN). MPN is taken from the first non-empty of the usual fields."""
-import argparse, json, sys
+import argparse, re, json, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import edaenv
@@ -10,12 +10,23 @@ MPN_FIELDS = ["MPN", "Manufacturer_Part_Number", "Manufacturer Part Number", "MF
 MFR_FIELDS = ["Manufacturer", "MFR", "Manufacturer_Name", "Mfr"]
 LCSC_FIELDS = ["LCSC", "LCSC Part", "LCSC_Part", "JLCPCB"]
 
+GENERIC = re.compile(r"^(Conn_|Screw_?Terminal|Pin_?Header|PinHeader|TestPoint|MountingHole|SW_Push|Jumper|SolderJumper|"
+                     r"USB_|Barrel_Jack|LED(_\w+)?$|(Red|Green|Blue|White|Yellow|Amber|Orange)$|\d+(\.\d+)?\s*[kKmMuUnNpP]?(Hz|MHz|V)?$|\d+(\.\d+)?\s*[kM]?Hz\b)", re.I)
+
+def needs_datasheet(ref, value, mpn):
+    """(needs a datasheet?, search key). Passives and generic connectors/switches without an MPN don't."""
+    pre = re.sub(r"\d+$", "", ref)
+    passive = pre in ("R", "C", "L", "FB", "JP", "TP", "H", "MH", "FID") or pre in ("J", "P", "SW", "BT", "CN", "X") and not mpn
+    if mpn: return True, mpn
+    if passive or GENERIC.match(value or ""): return False, ""
+    return True, value
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("project"); ap.add_argument("--out")
     a = ap.parse_args()
     pj = edaenv.find_project(a.project)
     if not pj["sch"]: raise SystemExit("schematic not found")
-    net = edaenv.load_netlist(pj["sch"])
+    net = edaenv.netlist(pj)
     groups = {}
     for ref, c in sorted(net["components"].items()):
         if ref.startswith("#") or c["dnp"] or c["exclude_from_bom"]: continue
@@ -31,9 +42,7 @@ def main():
     for g in items:
         g["qty"] = len(g["refs"])
         # A part needs a datasheet if it is an IC/connector/crystal etc., or has an MPN
-        passive = g["refs"][0].rstrip("0123456789") in ("R", "C", "L", "FB", "JP", "TP", "H")
-        g["needs_datasheet"] = bool(g["mpn"]) or not passive
-        g["search_key"] = g["mpn"] or ("" if passive else g["value"])
+        g["needs_datasheet"], g["search_key"] = needs_datasheet(g["refs"][0], g["value"], g["mpn"])
     out = Path(a.out) if a.out else pj["dir"] / "eda_review" / "bom.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     edaenv.dump({"project": str(pj["pro"] or pj["sch"]), "lines": len(items), "parts": sum(g["qty"] for g in items), "items": items}, out)
