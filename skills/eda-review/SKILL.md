@@ -72,7 +72,12 @@ Turn violations into issues with `add_issue(on_pcb=true)`.
    models natively become `builtin_devices`; the rest use the generic register-map model. **Fill in from the datasheets**:
    7-bit address (with strap pins from the schematic) and the registers the firmware checks (CHIP_ID/WHO_AM_I, status, a plausible
    measurement) as `"registers": {"0x01": "0x50"}`; set `"uarts"` to the UARTs the firmware prints on.
-2. `renode_simulate(firmware, mcu, config=<project>/eda_review/sim.json, seconds=2)` → UART output, Renode errors, accesses to
+   16-bit register sensors (TI TMP1xx, many ADCs): `"register_width": 2, "auto_increment": false`. To make readings move
+   like a real sensor add `"sequences": {"<reg>": ["hex", ...]}` (value advances on every read; multi-byte values LSB in the
+   lowest register) and optional `"macros"` (e.g. "heat") the user can run live. Compute raw values from the datasheet formulas.
+2. `renode_simulate(firmware, mcu, config=<project>/eda_review/sim.json, seconds=2)` (headless, to check the output yourself),
+   then **show it to the user** with `gui=True`: Renode window + live UART terminal (Proteus-style virtual terminal).
+   Tell them how to drive it: monitor commands `runMacro $heat`, `sysbus.i2c1.<dev> SetRegister <reg> <val>`, `pause`/`start`. → UART output, Renode errors, accesses to
    unimplemented peripherals. Supported MCUs = Renode platforms (STM32F0/F4/F7/G0/H7/L0/L4/L5/U5/WBA, nRF52, SAM, RP2040, RISC-V …).
 3. Explain like a debugger session: what the firmware printed, where it stopped/hung, which peripheral accesses were unhandled
    (missing model ≠ firmware bug — say which), and mismatches with the schematic (wrong I2C bus/address vs strap pins, UART not

@@ -1,6 +1,6 @@
 [project]
 name = "eda-review"
-version = "0.2.0"
+version = "0.2.1"
 description = "Claude skill + MCP connector: KiCad design review, datasheet fetching, ERC/DRC/rule checks with on-design markers, ngspice and Renode firmware simulation"
 readme = "README.md"
 license = "MIT"

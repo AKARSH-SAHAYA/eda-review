@@ -158,12 +158,15 @@ def renode_config(project: str) -> str:
     return _run("renode_config.py", project)
 
 @mcp.tool()
-def renode_simulate(firmware: str, mcu: str, config: str | None = None, seconds: float = 2.0, out_dir: str | None = None) -> str:
-    """Run firmware (.elf/.hex/.bin) on a simulated board in Renode (headless). mcu e.g. 'STM32H743VIT6'. config = sim.json path.
-    Returns UART output, errors and accesses to unimplemented peripherals."""
+def renode_simulate(firmware: str, mcu: str, config: str | None = None, seconds: float = 2.0, out_dir: str | None = None,
+                    gui: bool = False) -> str:
+    """Run firmware (.elf/.hex/.bin) on a simulated board in Renode. mcu e.g. 'STM32H743VIT6'. config = sim.json path.
+    Headless (default): returns UART output, errors and accesses to unimplemented peripherals after `seconds` of emulated time.
+    gui=True: shows the simulation to the user - Renode window + a live terminal per UART, running in real time until closed;
+    sensor values/sequences and sim.json "macros" can be changed live in the Renode monitor (runMacro $name)."""
     out = out_dir or str(Path(firmware).resolve().parent / "renode_out")
     return _run("renode_sim.py", "--firmware", firmware, "--mcu", mcu, *(["--config", config] if config else []),
-                "--seconds", seconds, "--out", out, timeout=900)
+                "--seconds", seconds, "--out", out, *(["--gui"] if gui else []), timeout=900)
 
 @mcp.tool()
 def renode_selftest() -> str:
