@@ -1,5 +1,5 @@
 ---
-description: Review a board end-to-end - design files (KiCad, schematic PDF, BOM, netlist, PCB) -> datasheets -> checks -> firmware simulation
+description: Review a board end-to-end - design files (KiCad, schematic PDF, BOM, netlist, PCB) -> datasheets -> checks -> firmware simulation or analog/RF virtual lab
 argument-hint: "[design files or folder] [firmware .elf/.hex/.bin]"
 ---
 Run the eda-review flow on the user's board. Arguments given: $ARGUMENTS
@@ -14,4 +14,7 @@ Run the eda-review flow on the user's board. Arguments given: $ARGUMENTS
    preferred). If they have none, offer to write a small test firmware for the board's sensors/peripherals.
    `renode_config` -> fill sim.json from the datasheets -> `renode_simulate` headless to verify it boots ->
    `renode_simulate(gui=True)` so the user sees it run, and explain how to interact (macros, SetRegister, pause/start).
+5. No microcontroller (RF / transistor / MOSFET / analog board): run the 3-agent simulation panel (skill section 8),
+   ASK the user about every disputed item (AskUserQuestion), record with `sim_panel_decide`, then open `analog_lab` so the
+   user sees the virtual oscilloscope / spectrum analyser, and summarise the findings.
 Use the eda-review skill for the detailed rules. Never modify the user's original design files.

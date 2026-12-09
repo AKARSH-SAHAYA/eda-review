@@ -1,0 +1,409 @@
+{
+ "_note": "ratings = absolute-maximum / key figures as printed in common manufacturer datasheets. They are defaults for the stress check; the bench builder must confirm them against the downloaded datasheet and override in the bench 'limits'.",
+ "2N3904": {
+  "kind": "npn",
+  "fidelity": "vendor",
+  "source": "Fairchild/onsemi 2N3904 SPICE model",
+  "ratings": {
+   "vce_max": 40,
+   "vcb_max": 60,
+   "veb_max": 6,
+   "ic_max": 0.2,
+   "pd_max": 0.625,
+   "ft": 300000000.0
+  },
+  "aliases": [
+   "MMBT3904",
+   "PN3904"
+  ]
+ },
+ "2N2222A": {
+  "kind": "npn",
+  "fidelity": "vendor",
+  "source": "Fairchild/onsemi PN2222A SPICE model",
+  "ratings": {
+   "vce_max": 40,
+   "vcb_max": 75,
+   "veb_max": 6,
+   "ic_max": 0.6,
+   "pd_max": 0.625,
+   "ft": 300000000.0
+  },
+  "aliases": [
+   "2N2222",
+   "PN2222A",
+   "PN2222",
+   "MMBT2222A"
+  ]
+ },
+ "BC547B": {
+  "kind": "npn",
+  "fidelity": "vendor",
+  "source": "Philips/NXP BC547B SPICE model",
+  "ratings": {
+   "vce_max": 45,
+   "vcb_max": 50,
+   "veb_max": 6,
+   "ic_max": 0.1,
+   "pd_max": 0.5,
+   "ft": 300000000.0
+  },
+  "aliases": [
+   "BC547",
+   "BC547C",
+   "BC548",
+   "BC548B",
+   "BC549"
+  ]
+ },
+ "BFR92A": {
+  "kind": "npn",
+  "fidelity": "derived",
+  "source": "fitted to NXP BFR92A datasheet: hFE~90, fT 5 GHz, Cre 0.35 pF",
+  "ratings": {
+   "vce_max": 15,
+   "vcb_max": 20,
+   "veb_max": 2,
+   "ic_max": 0.025,
+   "pd_max": 0.3,
+   "ft": 5000000000.0
+  },
+  "aliases": [
+   "BFR92",
+   "BFR92AW",
+   "BFR92P"
+  ]
+ },
+ "BFR93A": {
+  "kind": "npn",
+  "fidelity": "derived",
+  "source": "fitted to NXP BFR93A datasheet: hFE~90, fT 6 GHz, Cre 0.5 pF",
+  "ratings": {
+   "vce_max": 12,
+   "vcb_max": 15,
+   "veb_max": 2,
+   "ic_max": 0.035,
+   "pd_max": 0.3,
+   "ft": 6000000000.0
+  },
+  "aliases": [
+   "BFR93",
+   "BFR93AW"
+  ]
+ },
+ "2N5179": {
+  "kind": "npn",
+  "fidelity": "derived",
+  "source": "fitted to 2N5179 datasheet: hFE 25-250, fT 900 MHz min, Ccb 1 pF max",
+  "ratings": {
+   "vce_max": 12,
+   "vcb_max": 20,
+   "veb_max": 2.5,
+   "ic_max": 0.05,
+   "pd_max": 0.2,
+   "ft": 900000000.0
+  },
+  "aliases": []
+ },
+ "MPSH10": {
+  "kind": "npn",
+  "fidelity": "derived",
+  "source": "fitted to onsemi MPSH10 datasheet: hFE 60 min, fT 650 MHz min, Ccb 0.7 pF max",
+  "ratings": {
+   "vce_max": 25,
+   "vcb_max": 30,
+   "veb_max": 3,
+   "ic_max": 0.05,
+   "pd_max": 0.35,
+   "ft": 650000000.0
+  },
+  "aliases": [
+   "MMBTH10"
+  ]
+ },
+ "2N3866": {
+  "kind": "npn",
+  "fidelity": "derived",
+  "source": "fitted to 2N3866 datasheet: hFE 10-200, fT 500 MHz min, Cob 3 pF",
+  "ratings": {
+   "vce_max": 30,
+   "vcb_max": 55,
+   "veb_max": 3.5,
+   "ic_max": 0.4,
+   "pd_max": 1.0,
+   "ft": 500000000.0
+  },
+  "aliases": []
+ },
+ "2N3906": {
+  "kind": "pnp",
+  "fidelity": "vendor",
+  "source": "Fairchild/onsemi 2N3906 SPICE model",
+  "ratings": {
+   "vce_max": 40,
+   "vcb_max": 40,
+   "veb_max": 5,
+   "ic_max": 0.2,
+   "pd_max": 0.625,
+   "ft": 250000000.0
+  },
+  "aliases": [
+   "MMBT3906",
+   "PN3906"
+  ]
+ },
+ "2N7000": {
+  "kind": "nmos",
+  "fidelity": "derived",
+  "core": "2N7000_core",
+  "cgs": 2e-11,
+  "cgd": 5e-12,
+  "body": "1N4148",
+  "source": "fitted to onsemi 2N7000: Vth 2.1 V typ, RDS(on) 1.2 ohm typ @10 V, Ciss 20 pF, Crss 5 pF",
+  "ratings": {
+   "vds_max": 60,
+   "vgs_max": 20,
+   "id_max": 0.2,
+   "pd_max": 0.4
+  },
+  "aliases": []
+ },
+ "2N7002": {
+  "kind": "nmos",
+  "fidelity": "derived",
+  "core": "2N7002_core",
+  "cgs": 1.7e-11,
+  "cgd": 4e-12,
+  "body": "1N4148",
+  "source": "fitted to onsemi 2N7002: Vth 2.1 V typ, RDS(on) ~2 ohm @10 V, Ciss 20 pF, Crss 4 pF",
+  "ratings": {
+   "vds_max": 60,
+   "vgs_max": 20,
+   "id_max": 0.115,
+   "pd_max": 0.2
+  },
+  "aliases": [
+   "2N7002K",
+   "2N7002LT1G"
+  ]
+ },
+ "BS170": {
+  "kind": "nmos",
+  "fidelity": "derived",
+  "core": "BS170_core",
+  "cgs": 1.9e-11,
+  "cgd": 5e-12,
+  "body": "1N4148",
+  "source": "fitted to onsemi BS170: Vth 2.1 V typ, RDS(on) 1.2 ohm typ @10 V, Ciss 24 pF, Crss 5 pF",
+  "ratings": {
+   "vds_max": 60,
+   "vgs_max": 20,
+   "id_max": 0.5,
+   "pd_max": 0.83
+  },
+  "aliases": [
+   "BS170G",
+   "MMBF170"
+  ]
+ },
+ "BSS138": {
+  "kind": "nmos",
+  "fidelity": "derived",
+  "core": "BSS138_core",
+  "cgs": 2.2e-11,
+  "cgd": 5e-12,
+  "body": "1N4148",
+  "source": "fitted to onsemi BSS138: Vth 1.3 V typ, RDS(on) ~1 ohm @10 V, Ciss 27 pF",
+  "ratings": {
+   "vds_max": 50,
+   "vgs_max": 20,
+   "id_max": 0.22,
+   "pd_max": 0.36
+  },
+  "aliases": []
+ },
+ "IRF510": {
+  "kind": "nmos",
+  "fidelity": "derived",
+  "core": "IRF510_core",
+  "cgs": 1.5e-10,
+  "cgd": 2e-11,
+  "body": "1N5819",
+  "source": "fitted to Vishay IRF510: Vth 2-4 V, RDS(on) 0.54 ohm max @10 V, Ciss 180 pF, Crss 15 pF",
+  "ratings": {
+   "vds_max": 100,
+   "vgs_max": 20,
+   "id_max": 5.6,
+   "pd_max": 43
+  },
+  "aliases": [
+   "IRF510PBF"
+  ]
+ },
+ "IRLZ44N": {
+  "kind": "nmos",
+  "fidelity": "derived",
+  "core": "IRLZ44N_core",
+  "cgs": 1.5e-09,
+  "cgd": 1.5e-10,
+  "body": "1N5819",
+  "source": "fitted to Infineon IRLZ44N: Vth 1-2 V, RDS(on) 22 mohm max @10 V, Ciss 1700 pF, Crss 140 pF",
+  "ratings": {
+   "vds_max": 55,
+   "vgs_max": 16,
+   "id_max": 47,
+   "pd_max": 110
+  },
+  "aliases": [
+   "IRLZ44NPBF"
+  ]
+ },
+ "AO3400": {
+  "kind": "nmos",
+  "fidelity": "derived",
+  "core": "AO3400_core",
+  "cgs": 5.5e-10,
+  "cgd": 8e-11,
+  "body": "1N5819",
+  "source": "fitted to AOS AO3400A: Vth 0.65-1.45 V, RDS(on) 28 mohm typ @4.5 V, Ciss 630 pF",
+  "ratings": {
+   "vds_max": 30,
+   "vgs_max": 12,
+   "id_max": 5.7,
+   "pd_max": 1.4
+  },
+  "aliases": [
+   "AO3400A"
+  ]
+ },
+ "BSS84": {
+  "kind": "pmos",
+  "fidelity": "derived",
+  "core": "BSS84_core",
+  "cgs": 2e-11,
+  "cgd": 6e-12,
+  "body": "1N4148",
+  "source": "fitted to onsemi BSS84: Vth -1.7 V typ, RDS(on) ~6 ohm @-5 V, Ciss 25 pF",
+  "ratings": {
+   "vds_max": 50,
+   "vgs_max": 20,
+   "id_max": 0.13,
+   "pd_max": 0.36
+  },
+  "aliases": []
+ },
+ "1N4148": {
+  "kind": "diode",
+  "fidelity": "vendor",
+  "source": "classic 1N4148 model",
+  "ratings": {
+   "vr_max": 100,
+   "if_max": 0.3
+  },
+  "aliases": [
+   "1N914",
+   "LL4148"
+  ]
+ },
+ "1N5819": {
+  "kind": "diode",
+  "fidelity": "derived",
+  "source": "fitted to 1N5819: Vf 0.45 V @1 A",
+  "ratings": {
+   "vr_max": 40,
+   "if_max": 1
+  },
+  "aliases": [
+   "SS14"
+  ]
+ },
+ "BAT54": {
+  "kind": "diode",
+  "fidelity": "derived",
+  "source": "fitted to BAT54: Vf 0.32 V @1 mA, Ct 10 pF",
+  "ratings": {
+   "vr_max": 30,
+   "if_max": 0.2
+  },
+  "aliases": [
+   "BAT54S",
+   "BAT54C"
+  ]
+ },
+ "BB910": {
+  "kind": "diode",
+  "fidelity": "derived",
+  "source": "fitted to NXP BB910 varactor: C ~38 pF @1 V, ~2.3 pF @28 V",
+  "ratings": {
+   "vr_max": 30,
+   "if_max": 0.02
+  },
+  "aliases": []
+ },
+ "1N4733A": {
+  "kind": "diode",
+  "fidelity": "derived",
+  "source": "5.1 V zener",
+  "ratings": {
+   "pd_max": 1.0
+  },
+  "aliases": [
+   "BZX55C5V1",
+   "BZX84C5V1"
+  ]
+ },
+ "1N4742A": {
+  "kind": "diode",
+  "fidelity": "derived",
+  "source": "12 V zener",
+  "ratings": {
+   "pd_max": 1.0
+  },
+  "aliases": [
+   "BZX55C12",
+   "BZX84C12"
+  ]
+ },
+ "LED_RED": {
+  "kind": "diode",
+  "fidelity": "derived",
+  "source": "generic red LED, Vf 1.9 V @20 mA",
+  "ratings": {
+   "if_max": 0.03
+  },
+  "aliases": [
+   "RED",
+   "LED_RED"
+  ]
+ },
+ "LED_GREEN": {
+  "kind": "diode",
+  "fidelity": "derived",
+  "source": "generic green LED, Vf 2.1 V @20 mA",
+  "ratings": {
+   "if_max": 0.03
+  },
+  "aliases": [
+   "GREEN",
+   "LED_GREEN"
+  ]
+ },
+ "AO3401": {
+  "kind": "pmos",
+  "fidelity": "derived",
+  "core": "AO3401_core",
+  "cgs": 6e-10,
+  "cgd": 9e-11,
+  "body": "1N5819",
+  "source": "fitted to AOS AO3401A: Vth -0.9 V typ, RDS(on) 50 mohm @-4.5 V, Ciss 645 pF",
+  "ratings": {
+   "vds_max": 30,
+   "vgs_max": 12,
+   "id_max": 4.2,
+   "pd_max": 1.4
+  },
+  "aliases": [
+   "AO3401A"
+  ]
+ }
+}

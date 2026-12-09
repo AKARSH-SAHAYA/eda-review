@@ -1,6 +1,6 @@
 # EDA Review — electronics design review & simulation for Claude
 
-A Claude **skill + MCP connector** that reviews and simulates electronics designs.
+A Claude **skill + MCP connector** that reviews and simulates electronics designs — boards with a microcontroller (firmware in Renode) and without one (RF / transistor / MOSFET circuits in an ngspice virtual lab).
 
 **How it works:** give Claude your design → it reads every file, fetches the datasheet of every part, checks the design,
 has its conclusions cross-examined, points at each problem — then **asks for your firmware** and runs it on a simulated
@@ -19,6 +19,9 @@ copy of the board in a window you can watch.
 | **Circuit simulation** | ngspice test benches → `.meas` results, CSV, SVG plots |
 | **PCB calcs** | IPC-2221 track/via current, power-net audit, LDO dissipation |
 | **Firmware simulation** | Asks for your `.elf/.hex/.bin` and runs it on the board's MCU in [Renode](https://renode.io) (Proteus-style). Headless: UART output, errors, unhandled peripherals. **Visible** (`gui=True`): Renode window + live UART terminal in real time; sensors return changing readings and you can change them live (macros, `SetRegister`). I2C parts without a Renode model use a generic 8/16-bit register-map model filled from their datasheet |
+
+| **Boards without an MCU** | RF / transistor / MOSFET / analog boards (oscillators, LNAs, PAs, mixers, multipliers, detectors, switchers, LED drivers) are simulated in ngspice from the netlist with a bundled library of vendor/derived models (2N3904, BFR92A, BS170, IRF510, AO3400, BAT54, BB910 …). A **3-agent panel** builds and judges the simulation: *sim-builder* writes the bench from the datasheets + BOM, *sim-verifier* checks it and the results, *sim-challenger* cross-examines both — **disputes are put to you** |
+| **Virtual lab GUI** | Browser lab per board: triggered oscilloscope, spectrum analyser, Bode plot, schematic, sliders that re-simulate (supply, drive, tuning voltage, load), probes on any net, operating point with transistor regions and datasheet stress bars |
 
 Your design files are never modified.
 
@@ -74,7 +77,8 @@ Claude Code without the plugin:
 `intake_design`, `view_schematic_page`, `find_firmware`, `doctor`, `install_renode`, `extract_bom`, `fetch_datasheets`, `list_datasheets`, `datasheet_search`, `datasheet_read`,
 `get_netlist`, `run_checks`, `add_issue`, `investigate_issue`, `verification_brief`, `record_verdict`, `record_justification`,
 `cross_examine`, `finalize_verification`, `mark_issues`, `spice_simulate`, `pcb_calc`, `renode_config`, `renode_simulate`,
-`renode_selftest`. Prompts: `review_board`, `simulate_firmware`. The same scripts run standalone: `python3 src/eda_review/<script>.py --help`.
+`renode_selftest`, `analog_describe`, `analog_simulate`, `analog_lab`, `sim_panel_run`, `sim_panel_status`, `sim_panel_decide`,
+`sim_panel_brief`, `sim_panel_record`. Prompts: `review_board`, `simulate_firmware`, `simulate_analog_board`. The same scripts run standalone: `python3 src/eda_review/<script>.py --help`.
 
 ## Cross-examination
 In Claude Code the verifiers run as parallel subagents (`eda-review:datasheet-auditor`, `…:netlist-tracer`, `…:electrical-analyst`,
@@ -82,6 +86,19 @@ In Claude Code the verifiers run as parallel subagents (`eda-review:datasheet-au
 Code CLI; each claim costs ~4–5 short sessions of your Claude usage — by default only errors and warnings, max 10 claims).
 Set `EDA_REVIEW_VERIFIER_MODEL` to choose the verifier model. Rules: *verified* = all but one confirm and none reject;
 *withdrawn* = reviewer conceded or half the panel rejects; otherwise *disputed*.
+
+## Analog / RF boards (no microcontroller)
+```
+analog_describe  -> parts, pin functions per pad, matched SPICE models + datasheet ratings, bench.json format
+sim_panel_run    -> sim-builder writes eda_review/sim/bench.json, sim-verifier checks, sim-challenger cross-examines
+                    -> status verified | ask_user (each dispute is asked to you, then sim_panel_decide)
+analog_lab       -> virtual lab in the browser (static=True: HTML snapshot)
+```
+CLI: `python3 src/eda_review/analog_sim.py BOARD [--set supply=12] [--describe]`, `analog_lab.py BOARD`, `sim_panel.py run BOARD`.
+Stress = every transistor/diode against its datasheet absolute-maximum ratings over the whole transient (start-up included;
+voltages as peaks, currents RMS/average against continuous ratings and peaks against pulsed ratings).
+Models are tagged *vendor* (manufacturer SPICE model), *derived* (fitted to datasheet curves) or *substitute*; the report
+says which parts are approximated. Tested on 65 generated boards (53 good, 12 with planted faults) — see `tests/rf_bench/`.
 
 ## Output
 Everything goes to `<project>/eda_review/`: `bom.json`, `datasheets/`, `issues.json`, `verification.json`, `report.html`, `marked/` (KiCad copy with markers), `spice/`, `sim/`.

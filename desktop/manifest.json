@@ -2,8 +2,8 @@
   "manifest_version": "0.4",
   "name": "eda-review",
   "display_name": "EDA Review & Simulation",
-  "version": "0.3.0",
-  "description": "Review electronics designs (KiCad, schematic PDF, BOM, netlist, PCB): datasheets, rule checks, verifier panel, ngspice and Renode firmware simulation.",
+  "version": "0.4.0",
+  "description": "Review electronics designs (KiCad, schematic PDF, BOM, netlist, PCB): datasheets, rule checks, verifier panel, ngspice analog/RF virtual lab (3-agent simulation panel) and Renode firmware simulation.",
   "long_description": "Give Claude your design files. It fetches the datasheet of every part, runs ERC/DRC and engineering rule checks, cross-examines its findings, marks problems on the schematic/PCB, asks for your firmware and runs it on a simulated copy of the board with a live UART terminal. Uses KiCad (kicad-cli), ngspice, poppler and Renode when installed - the doctor tool reports what is available.",
   "author": {
     "name": "AKARSH-SAHAYA",

@@ -24,6 +24,12 @@ WHEN THE USER WANTS A BOARD REVIEWED/SIMULATED, follow this flow:
    renode_simulate(gui=True) so the user SEES the board running (live UART terminal).
    No firmware yet? Offer to write a small test firmware for the board's sensors.
 5. Analog parts (regulators, filters, op-amps): spice_simulate. Trace/via/LDO maths: pcb_calc.
+6. Boards WITHOUT a microcontroller (transistor/MOSFET/RF/analog: oscillators, amplifiers, PAs, mixers, switchers):
+   analog_describe -> build eda_review/sim/bench.json from the datasheets + BOM (or let the 3-agent panel do it:
+   sim_panel_run = builder writes the bench, verifier checks it and the results, challenger cross-examines both) ->
+   analog_simulate -> analog_lab opens the virtual lab GUI (oscilloscope, spectrum analyser, Bode, sliders, datasheet stress
+   bars). EVERY ask_user item from the panel is a dispute the agents could not settle: show the user both positions and ASK
+   (AskUserQuestion in Claude Code, a plain question in Claude Desktop), then sim_panel_decide.
 Never edit the user's original design files. Run doctor first on a new machine (install_renode if needed)."""
 mcp = FastMCP("eda-review", instructions=FLOW)
 MAX = 60000
@@ -273,6 +279,70 @@ def find_firmware(project: str, extra_dirs: list[str] | None = None) -> str:
                 "in STM32CubeIDE, .pio/build/<env>/firmware.elf in PlatformIO) - or offer to write a test firmware.")
     return json.dumps([{"path": str(f), "size": f.stat().st_size, "modified": time.strftime("%Y-%m-%d %H:%M", time.localtime(t))}
                        for t, f in found[:15]], indent=1)
+
+# ---------------- boards without a microcontroller: analog / RF simulation ----------------
+@mcp.tool()
+def analog_describe(project: str) -> str:
+    """For boards WITHOUT an MCU: parts with pin functions per pad -> net, matched SPICE models with their datasheet ratings,
+    nets, schematic notes, and the bench.json format you need to write eda_review/sim/bench.json."""
+    return _run("analog_sim.py", project, "--describe")
+
+@mcp.tool()
+def analog_simulate(project: str, bench: str | None = None, set_params: dict[str, float] | None = None, as_json: bool = False) -> str:
+    """Run the analog/RF bench (ngspice): operating point with transistor regions, transient + spectrum + AC, power,
+    expectations PASS/FAIL and every transistor/diode stress vs its datasheet absolute-max (WARN > 80 %, FAIL > 100 %)."""
+    args = [project, *(["--bench", bench] if bench else []), *[a for k, v in (set_params or {}).items() for a in ("--set", f"{k}={v}")]]
+    return _run("analog_sim.py", *args, *(["--json"] if as_json else []), timeout=900)
+
+@mcp.tool()
+def analog_lab(project: str, bench: str | None = None, static: bool = False) -> str:
+    """Open the virtual electronics lab for the board in the browser: live oscilloscope (triggered), spectrum analyser, Bode
+    plot, schematic, sliders for supply/drive/tuning that re-simulate, probes on any net, datasheet stress bars.
+    static=True writes a self-contained HTML snapshot instead (for Claude Desktop / no local browser)."""
+    if static:
+        out = edaenv_dir(project) / "eda_review" / "sim" / "lab.html"; out.parent.mkdir(parents=True, exist_ok=True)
+        return _run("analog_lab.py", project, *(["--bench", bench] if bench else []), "--static", out, timeout=900)
+    import analog_lab as al
+    return json.dumps(al.launch(project, bench, browser=True))
+
+@mcp.tool()
+def sim_panel_run(project: str, rebuild: bool = False) -> str:
+    """Three-agent panel for boards without an MCU (headless claude -p; uses your Claude usage, ~5-6 sessions, 5-20 min):
+    sim-builder writes bench.json from netlist/BOM/datasheets, sim-verifier checks it and judges the results, sim-challenger
+    cross-examines; builder/verifier answer or concede. Returns status, design_findings and ask_user (disputes for the USER)."""
+    return _run("sim_panel.py", "run", project, *(["--rebuild"] if rebuild else []), timeout=3600)
+
+@mcp.tool()
+def sim_panel_status(project: str) -> str:
+    """Panel ledger summary: status (new|ask_user|verified), findings, challenges with outcomes, open ask_user items."""
+    return _run("sim_panel.py", "status", project)
+
+@mcp.tool()
+def sim_panel_decide(project: str, item: str, answer: str) -> str:
+    """Record the USER's decision on a disputed panel item (after you asked them). Re-finalizes the panel."""
+    return _run("sim_panel.py", "decide", project, "--item", item, "--answer", answer)
+
+@mcp.tool()
+def sim_panel_brief(project: str, role: str) -> str:
+    """Full task text for one panel role (sim-builder | sim-verifier | sim-challenger) - for running the panel as your own
+    subagents instead of sim_panel_run. Record each subagent's JSON with sim_panel_record."""
+    return _run("sim_panel.py", "brief", project, "--role", role)
+
+@mcp.tool()
+def sim_panel_record(project: str, role: str, output: dict, round: int = 1) -> str:
+    """Record a panel subagent's JSON output (role sim-builder|sim-verifier|sim-challenger, round 1 or 2 - round-2 builder/
+    verifier outputs use the answers shape). Then sim_panel_status to finalize."""
+    import tempfile
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+        json.dump(output, f)
+    return _run("sim_panel.py", "record", project, "--role", role, "--round", round, "--json", f.name)
+
+@mcp.prompt()
+def simulate_analog_board(design_dir: str = "") -> str:
+    """Simulate a board without a microcontroller (RF / transistor / MOSFET / analog) and open the virtual lab."""
+    return (f"Simulate my board with eda-review. Design: {design_files_or(design_dir)}. It has no microcontroller: do steps 1-2 "
+            f"(intake, datasheets) then step 6 - run the 3-agent panel, ask me about every dispute, then open the virtual lab "
+            f"and summarise the findings.\n{FLOW}")
 
 def edaenv_dir(project):
     import edaenv

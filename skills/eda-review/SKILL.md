@@ -1,6 +1,6 @@
 ---
 name: eda-review
-description: Review and simulate electronics designs - KiCad projects or any schematic PDF / BOM / netlist / PCB files. Extracts the BOM, downloads and verifies each part's datasheet by part number, runs ERC/DRC plus engineering rule checks, cross-checks the design against datasheets, simulates circuits (ngspice) and PCB current/thermal limits, and runs uploaded firmware (ELF/HEX/BIN) on a simulated board in Renode (Proteus-style). Every problem is pointed at on the schematic/PCB (marked KiCad copy + HTML report with zoomed views). Use when the user asks to review, verify, check, audit or simulate a PCB/schematic/KiCad project, fetch datasheets for a BOM, or test/simulate firmware (.elf/.hex/.bin) on their board.
+description: Review and simulate electronics designs - KiCad projects or any schematic PDF / BOM / netlist / PCB files, including boards without a microcontroller (RF, transistor, MOSFET, analog) simulated in a virtual lab GUI by a 3-agent panel. Extracts the BOM, downloads and verifies each part's datasheet by part number, runs ERC/DRC plus engineering rule checks, cross-checks the design against datasheets, simulates circuits (ngspice) and PCB current/thermal limits, and runs uploaded firmware (ELF/HEX/BIN) on a simulated board in Renode (Proteus-style). Every problem is pointed at on the schematic/PCB (marked KiCad copy + HTML report with zoomed views). Use when the user asks to review, verify, check, audit or simulate a PCB/schematic/KiCad project, fetch datasheets for a BOM, or test/simulate firmware (.elf/.hex/.bin) on their board.
 ---
 
 # EDA review & simulation
@@ -89,6 +89,27 @@ bare-metal test firmware for the board's sensors (pins/addresses from the netlis
 3. Explain like a debugger session: what the firmware printed, where it stopped/hung, which peripheral accesses were unhandled
    (missing model ≠ firmware bug — say which), and mismatches with the schematic (wrong I2C bus/address vs strap pins, UART not
    routed to the header, …).
+
+## 8. Boards WITHOUT a microcontroller — analog / RF virtual lab
+Oscillators, amplifiers, PAs, mixers, detectors, switchers, LED drivers… Detect it in intake (no MCU) and do this instead of step 7.
+1. Datasheets first (step 2) — the panel cites them for every rating and expectation.
+2. **3-agent panel** — builder writes `eda_review/sim/bench.json` from netlist + BOM + datasheets; verifier independently
+   checks bench, models, pinout, abs-max limits and expectations and judges the results; challenger cross-examines both,
+   who must answer each challenge with evidence or concede.
+   - Claude Code: run it as subagents — `sim_panel_brief(project, role)` → launch `eda-review:sim-builder` with that text →
+     `sim_panel_record` its JSON; same for `sim-verifier` then `sim-challenger`; give each challenged agent the challenges
+     (round 2, answers shape) and the challenger the answers (round 2 rulings) → `sim_panel_status`.
+   - Or headless in one call: `sim_panel_run(project)` (claude -p sessions; `EDA_REVIEW_PANEL_MODEL` picks the model).
+3. **Disputes go to the user.** For every `ask_user` item show both positions in 2-3 lines and ask with AskUserQuestion
+   (Claude Desktop: ask in chat). Record with `sim_panel_decide(project, item, answer)`. Never settle a dispute yourself.
+4. `analog_lab(project)` opens the **virtual lab** in the browser: triggered oscilloscope, spectrum analyser (dBm peaks),
+   Bode plot, schematic, sliders (supply, drive, tuning, load) that re-simulate, probes on any net, operating point with
+   transistor regions, datasheet stress bars (WARN > 80 %, FAIL > 100 % of abs-max; currents are RMS/average vs the
+   continuous rating, peaks vs the pulsed one). `static=True` writes a self-contained HTML snapshot (Desktop/no browser).
+5. Report: design findings (with evidence), expectation PASS/FAIL, stress, what was decided by the user, model fidelity
+   (vendor / derived / substitute models — say which parts are approximated).
+Bench tips: oscillators need supply `rise: 0` + a small `kicks` pulse (crystals: `parts.Yx.kick`, trap integration is used
+automatically); give inductors `f0` + `inductor_q`; derive expectations from the notes/datasheets BEFORE simulating.
 
 ## Reporting
 Lead with errors that block manufacturing → warnings → simulation results → datasheets still missing. Cite issue ids. Be explicit
